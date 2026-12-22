@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Anime AI Studio</title>
+<style>
+:root{color-scheme:dark;--bg:#0c1020;--panel:#171d32;--muted:#aab4ce;--accent:#8268ff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#25204a,#0c1020 55%);font:16px system-ui;color:#f5f6ff}
+main{max-width:850px;margin:auto;padding:22px 16px 50px}.brand{display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{font-size:clamp(25px,6vw,38px);margin:18px 0 6px}.sub{color:var(--muted);margin:0 0 20px}
+.panel{background:#171d32eF;border:1px solid #343b58;border-radius:18px;padding:18px;margin:14px 0;box-shadow:0 14px 40px #0004}
+label{display:block;font-weight:650;margin:14px 0 7px}textarea,input,select{width:100%;border:1px solid #3b4565;background:#0d1325;color:white;border-radius:11px;padding:12px;font:inherit}
+textarea{min-height:130px;resize:vertical}button{border:0;border-radius:12px;padding:14px 18px;background:linear-gradient(100deg,#7157ef,#a05cff);color:white;font-weight:750;font-size:16px;width:100%;margin-top:16px}
+button:disabled{opacity:.5}.hint,.status{color:var(--muted);font-size:13px;line-height:1.5}.status{margin-top:12px;white-space:pre-wrap}
+video{width:100%;border-radius:12px;background:#05070d;margin-top:12px}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pill{border:1px solid #515b7b;border-radius:99px;padding:6px 10px;color:#c8c0ff;font-size:12px}
+a{color:#c4b8ff}footer{color:#8993ae;font-size:12px;text-align:center;margin-top:25px}
+@media(max-width:520px){.row{grid-template-columns:1fr}.panel{padding:14px}}
+</style></head>
+<body><main>
+<div class="brand"><strong>✦ ANIME AI STUDIO</strong><span class="pill">OPEN-SOURCE WORKFLOW</span></div>
+<h1>Ubah ide jadi adegan anime.</h1><p class="sub">Studio pribadi untuk mengirim prompt ke mesin AI ComfyUI milikmu.</p>
+<section class="panel">
+<label for="prompt">Deskripsi adegan anime</label>
+<textarea id="prompt" placeholder="Contoh: Seorang pendekar berdiri di arena koloseum saat kelopak bunga sakura tertiup angin, kamera bergerak mendekat, pencahayaan sinematik..."></textarea>
+<div class="row">
+<div><label for="duration">Target durasi</label><select id="duration"><option value="5">5 detik (uji coba)</option><option value="10">10 detik</option><option value="15">15 detik</option><option value="30" selected>30 detik (target)</option></select></div>
+<div><label for="style">Gaya</label><select id="style"><option>Anime cinematic</option><option>Anime action</option><option>Anime fantasy</option><option>Anime slice of life</option></select></div>
+</div>
+<label for="negative">Negative prompt (opsional)</label><input id="negative" placeholder="blur, low quality, distorted motion...">
+<button id="go">GENERATE ANIME</button>
+<div class="status" id="status">Status: belum terhubung. Jalankan backend dan ComfyUI terlebih dahulu.</div>
+</section>
+<section class="panel"><strong>Hasil video</strong><div id="result" class="hint">Video yang selesai akan muncul di sini.</div></section>
+<section class="panel"><strong>Pengaturan koneksi</strong>
+<label for="server">Alamat backend</label><input id="server" value="" placeholder="Kosongkan jika backend satu alamat dengan website">
+<p class="hint">Isi alamat backend jika website dan server AI berada di alamat berbeda. Jangan bagikan alamat server privat atau token akses kepada orang lain.</p>
+</section>
+<footer>Anime AI Studio · UI pribadi · Model AI dan GPU dijalankan terpisah.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const base=()=>($('server').value.trim().replace(/\/$/,'')||location.origin);
+$('go').onclick=async()=>{
+ const prompt=$('prompt').value.trim();
+ if(!prompt){$('status').textContent='Tulis deskripsi adegan terlebih dahulu.';return}
+ $('go').disabled=true;$('result').textContent='';$('status').textContent='Mengirim pekerjaan ke server AI...';
+ try{
+  const r=await fetch(base()+'/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,negative_prompt:$('negative').value,style:$('style').value,target_seconds:Number($('duration').value)})});
+  const data=await r.json();if(!r.ok)throw new Error(data.detail||'Gagal mengirim pekerjaan');
+  $('status').textContent='Masuk antrean. ID: '+data.prompt_id+'\\nMenunggu proses AI...';
+  let done=false;
+  while(!done){
+   await new Promise(resolve=>setTimeout(resolve,4000));
+   const s=await fetch(base()+'/api/status/'+data.prompt_id);const info=await s.json();
+   if(!s.ok)throw new Error(info.detail||'Gagal memeriksa status');
+   if(info.status==='completed'){
+    done=true;$('status').textContent=info.note||'Selesai.';
+    if(info.videos?.length){$('result').innerHTML='';info.videos.forEach(v=>{const video=document.createElement('video');video.controls=true;video.src=base()+v.url;$('result').appendChild(video);const a=document.createElement('a');a.href=video.src;a.download=v.filename;a.textContent='Unduh video';a.style.display='block';$('result').appendChild(a)})}
+    else $('result').textContent='Selesai, tetapi output video tidak ditemukan. Periksa workflow ComfyUI.';
+   }else $('status').textContent='Status: '+info.status+'\\nSedang diproses oleh GPU. Biarkan tab tetap terbuka.';
+  }
+ }catch(e){$('status').textContent='Error: '+e.message+'\\nPeriksa alamat backend, ComfyUI, dan workflow.'}
+ finally{$('go').disabled=false}
+};
+</script></body></html>
